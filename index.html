@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0f14" />
+<meta name="description" content="HTML5 Canvas 坦克大战 —— 复刻 Battle City 玩法的开源网页游戏，支持单人与双人合作。" />
+<title>Tank War · HTML5 坦克大战</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%230b0f14'/><rect x='4' y='10' width='24' height='14' fill='%23ffd43b'/><rect x='2' y='8' width='5' height='18' fill='%23868e96'/><rect x='25' y='8' width='5' height='18' fill='%23868e96'/><rect x='14' y='2' width='4' height='10' fill='%23f8f9fa'/></svg>" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <div>
+        <h1>TANK&nbsp;WAR</h1>
+        <p class="tag">HTML5 Canvas 坦克大战 · Battle City Remake</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btn-mute" class="chip" type="button">♪ 音效开</button>
+      <button id="btn-pause" class="chip" type="button">暂停 (P)</button>
+      <a class="chip" id="btn-gh" href="https://github.com/" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+
+  <main class="board">
+    <section class="stage" id="stage">
+      <canvas id="game" width="520" height="520" aria-label="坦克大战游戏画面"></canvas>
+
+      <div class="overlay hidden" id="overlay" aria-hidden="true">
+        <div class="panel">
+          <h2 class="title" id="ov-title">TANK WAR</h2>
+          <p class="sub" id="ov-sub"></p>
+          <div class="body" id="ov-body"></div>
+          <div class="actions" id="ov-actions"></div>
+        </div>
+      </div>
+
+      <div class="touch" id="touch" hidden>
+        <div class="dpad" data-pad="dpad">
+          <button class="dp up" data-dir="up" type="button" aria-label="上"></button>
+          <button class="dp left" data-dir="left" type="button" aria-label="左"></button>
+          <button class="dp right" data-dir="right" type="button" aria-label="右"></button>
+          <button class="dp down" data-dir="down" type="button" aria-label="下"></button>
+        </div>
+        <button class="fire" id="btn-fire" type="button" aria-label="开火">FIRE</button>
+      </div>
+    </section>
+
+    <aside class="hud">
+      <div class="card">
+        <h3>STATUS</h3>
+        <dl>
+          <div><dt>SCORE</dt><dd id="hud-score">000000</dd></div>
+          <div><dt>HI-SCORE</dt><dd id="hud-hi">000000</dd></div>
+          <div><dt>STAGE</dt><dd id="hud-level">1 / 5</dd></div>
+          <div><dt>MAP</dt><dd id="hud-level-name">OUTER WALL</dd></div>
+          <div><dt>ENEMY</dt><dd id="hud-enemies">18</dd></div>
+          <div><dt>TANK</dt><dd id="hud-tier">LV 1</dd></div>
+          <div><dt>EFFECT</dt><dd id="hud-status">—</dd></div>
+        </dl>
+        <div class="lives" id="hud-lives"></div>
+      </div>
+
+      <div class="card">
+        <h3>POWER-UPS</h3>
+        <ul class="legend">
+          <li><i class="dot star"></i>star 火力升级（最高 LV4 双发）</li>
+          <li><i class="dot shield"></i>shield 8 秒无敌</li>
+          <li><i class="dot grenade"></i>grenade 清空全场敌军</li>
+          <li><i class="dot clock"></i>clock 冻结敌军 9 秒</li>
+          <li><i class="dot life"></i>life 额外生命</li>
+          <li><i class="dot shovel"></i>shovel 基地临时钢墙</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h3>ENEMY TYPES</h3>
+        <ul class="legend" id="hud-enemies-legend"></ul>
+      </div>
+
+      <div class="card">
+        <h3>CONTROLS</h3>
+        <dl class="keys">
+          <div><dt>P1</dt><dd>WASD 移动 · 空格开火</dd></div>
+          <div><dt>P2</dt><dd>方向键移动 · 回车开火</dd></div>
+          <div><dt>系统</dt><dd>P 暂停 · M 静音 · R 重开</dd></div>
+        </dl>
+        <p class="terr">
+          <b>地形</b>：砖墙可逐级击碎，钢墙需 LV3 炮弹，水域挡坦克不挡炮弹，
+          草丛遮挡视野，冰面会打滑。红色闪烁的敌军坦克被击毁后会掉落道具。
+        </p>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <span id="status-line">准备就绪</span>
+    <span class="sep">·</span>
+    <span>纯 Canvas 绘制，零图片素材，可离线运行</span>
+  </footer>
+</div>
+
+<script src="js/constants.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/field.js"></script>
+<script src="js/input.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/renderer.js"></script>
+<script src="js/game.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
