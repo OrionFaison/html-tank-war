@@ -320,11 +320,25 @@ console.log('\n[8] two player mode');
   press('ArrowUp');
   run(game, 3);
   ok('P2 fires with Enter', game.bullets.some((b) => b.owner === p2));
+  ok('P2 fire keys do not shoot for P1', !game.bullets.some((b) => b.owner === game.players[0]));
   ok('duo: arrow keys drive P2 only', game.input.dirFor(0) === null && game.input.dirFor(1) === C.DIR.UP);
   press('KeyW');
   ok('duo: WASD drives P1 only', game.input.dirFor(0) === C.DIR.UP);
   release('KeyW');
   ok('P1 and P2 are independent', p2 !== game.players[0]);
+
+  // Enter can be swallowed by a focused button or a Chinese input method, so
+  // the right-hand cluster must fire too.
+  ['ShiftRight', 'Numpad0', 'Period', 'NumpadEnter'].forEach((code) => {
+    const g2 = mk('duo');
+    const q2 = g2.players[1];
+    q2.spawnProtect = 0;
+    q2.cooldown = 0;
+    g2.bullets.length = 0;
+    g2.input._onKeyDown({ code: code, repeat: false, preventDefault() {} });
+    run(g2, 3);
+    ok('P2 fires with ' + code, g2.bullets.some((b) => b.owner === q2));
+  });
 
   const solo = mk('solo');
   solo.input._onKeyDown({ code: 'ArrowUp', repeat: false, preventDefault() {} });
@@ -453,6 +467,73 @@ console.log('\n[11] level maps are well formed and connected');
     });
     ok('stage ' + (i + 1) + ' ' + lv.name, problems.length === 0, problems.join('; '));
   });
+}
+
+console.log('\n[12] title screen mode selection');
+{
+  const game = new TW.Game({ canvas: {}, dom: {} });
+  ['showMenu', 'showClear', 'showEnd', 'showPause', 'hideOverlay', 'syncHud', 'syncHudSoft'].forEach((m) => {
+    game[m] = () => {};
+  });
+  let started = null;
+  game.start = (m) => {
+    started = m;
+  };
+  game.state = 'menu';
+  const key = (code, tagName) => game.onKey(code, { code, target: { tagName: tagName || 'BODY' } });
+
+  key('Enter');
+  ok('Enter starts the highlighted mode', started === 'solo');
+  started = null;
+  key('ArrowDown');
+  ok('arrow moves the mode selection', game.menuIndex === 1);
+  key('Enter');
+  ok('Enter then starts duo', started === 'duo');
+  started = null;
+  key('ArrowUp');
+  key('Space');
+  ok('Space confirms the selection', started === 'solo');
+  started = null;
+  key('Digit2');
+  ok('pressing 2 starts duo directly', started === 'duo');
+  started = null;
+  key('Digit1');
+  ok('pressing 1 starts solo directly', started === 'solo');
+  started = null;
+  key('Enter', 'BUTTON');
+  ok('Enter on a focused button stays with the browser', started === null && game.menuIndex === 0);
+  key('ArrowUp');
+  ok('mode selection wraps around', game.menuIndex === 1);
+}
+
+console.log('\n[13] per-mode progress shown on the title screen');
+{
+  g.localStorage._d = {};
+  const a = mk('solo');
+  a.enemies.length = 0;
+  a.remaining = 0;
+  a.field.baseAlive = true;
+  a.checkLevelEnd();
+  ok('clearing stage 1 records it', a.prog.solo.best === 1, JSON.stringify(a.prog.solo));
+  ok('progress survives as a stored record', !!g.localStorage._d['tankwar.progress.v1']);
+
+  const b = mk('duo');
+  ok('duo keeps its own separate record', b.prog.duo.best === 0 && b.prog.solo.best === 1);
+  ok('untouched mode reads as not started', b.progLine('duo') === '尚未开始', b.progLine('duo'));
+
+  const c = mk('duo');
+  for (let i = 0; i < TW.LEVELS.length; i++) {
+    c.levelIndex = i;
+    c.enemies.length = 0;
+    c.remaining = 0;
+    c.field.baseAlive = true;
+    c.state = 'playing';
+    c.checkLevelEnd();
+  }
+  ok('finishing every stage flags the mode', c.prog.duo.cleared === true && c.prog.duo.best === TW.LEVELS.length);
+  const badge = new TW.Game({ canvas: {}, dom: {} }).progLine('duo');
+  ok('the passed badge is readable', badge.indexOf('全通关 ✓') !== -1 && badge.indexOf('5/5') !== -1, badge);
+  ok('the other mode stays unmarked', new TW.Game({ canvas: {}, dom: {} }).progLine('solo').indexOf('1/5') !== -1);
 }
 
 console.log('\n' + (fail ? 'FAILED ' + fail + ' of ' + (pass + fail) : 'ALL ' + pass + ' TESTS PASSED'));

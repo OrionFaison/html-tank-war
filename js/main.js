@@ -14,6 +14,7 @@
       canvas: $('game'),
       stage: $('stage'),
       overlay: $('overlay'),
+      panel: $('ov-panel'),
       title: $('ov-title'),
       sub: $('ov-sub'),
       body: $('ov-body'),
@@ -73,7 +74,6 @@
     dom.pauseBtn.addEventListener('click', function () {
       if (game.state === 'playing') game.pause();
       else if (game.state === 'paused') game.resume();
-      else if (game.state === 'menu') game.start('solo');
     });
   }
 
@@ -169,12 +169,12 @@
   })();
 
   game.onKey = (function (original) {
-    return function (code) {
-      if (code === 'KeyR' && game.state !== 'menu') {
+    return function (code, e) {
+      if (code === 'KeyR' && game.state !== 'menu' && !TW.Input.isControl(e && e.target)) {
         game.restart();
         return;
       }
-      original.call(game, code);
+      original.call(game, code, e);
     };
   })(game.onKey);
 
@@ -190,5 +190,6 @@
   game.run();
   game.showMenu();
   game.syncHud();
+  game.onStateChange();
   TW.game = game;
 })(typeof window !== 'undefined' ? window : globalThis);

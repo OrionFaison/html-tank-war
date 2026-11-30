@@ -2,7 +2,7 @@
  * Keyboard and touch input.
  *
  * Solo:  WASD or arrow keys move, Space fires.
- * Duo:   P1 uses WASD + Space, P2 uses the arrow keys + Enter.
+ * Duo:   P1 uses WASD + Space, P2 uses the arrow keys + Enter (or Right Shift).
  *
  * When two directions are held, the most recently pressed one wins so a tank
  * turns the moment you tap the new key instead of waiting for the old one.
@@ -32,7 +32,9 @@
       down: ['ArrowDown'],
       left: ['ArrowLeft'],
       right: ['ArrowRight'],
-      fire: ['Enter', 'NumpadEnter', 'Slash']
+      // Enter alone is unreliable: a focused HUD button steals it and a Chinese
+      // input method swallows it, so the right-hand cluster also fires.
+      fire: ['Enter', 'NumpadEnter', 'Numpad0', 'ShiftRight', 'ControlRight', 'Period', 'Slash']
     }
   };
 
@@ -50,6 +52,13 @@
 
   // Keys the page must not scroll or re-trigger with.
   const SWALLOW = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Slash'];
+
+  // True when the keypress belongs to a focused control, which must keep its
+  // native Space/Enter activation instead of being swallowed by the game.
+  function isControl(el) {
+    const tag = el && el.tagName;
+    return tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  }
 
   function Input(game) {
     this.game = game;
@@ -73,7 +82,7 @@
   };
 
   Input.prototype._onKeyDown = function (e) {
-    if (SWALLOW.indexOf(e.code) !== -1) e.preventDefault();
+    if (SWALLOW.indexOf(e.code) !== -1 && !isControl(e.target)) e.preventDefault();
     if (e.repeat) return;
     this.down[e.code] = true;
     if (ALL_DIR_KEYS.indexOf(e.code) !== -1) {
@@ -159,5 +168,6 @@
   };
 
   TW.Input = Input;
+  TW.Input.isControl = isControl;
   TW.BINDINGS = BINDINGS;
 })(typeof window !== 'undefined' ? window : globalThis);

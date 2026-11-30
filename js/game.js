@@ -9,6 +9,10 @@
   const U = TW.U;
   const STEP = 1000 / 60;
   const HS_KEY = 'tankwar.hiscore.v1';
+  const PROG_KEY = 'tankwar.progress.v1';
+  const MENU_MODES = ['solo', 'duo'];
+  const MENU_UP = ['KeyW', 'ArrowUp', 'KeyA', 'ArrowLeft'];
+  const MENU_DOWN = ['KeyS', 'ArrowDown', 'KeyD', 'ArrowRight'];
 
   function Game(opts) {
     this.canvas = opts.canvas;
@@ -19,6 +23,7 @@
 
     this.state = 'menu';
     this.mode = 'solo';
+    this.menuIndex = 0;
     this.levelIndex = 0;
     this.players = [];
     this.enemies = [];
@@ -32,6 +37,7 @@
     this.time = 0;
     this.score = 0;
     this.hiScore = this.loadHi();
+    this.prog = this.loadProg();
     this.spawnQueue = [];
     this.spawnTimer = 0;
     this.spawnCursor = 0;
@@ -63,6 +69,46 @@
       }
     } catch (e) {
       /* private mode: keep the session score only */
+    }
+  };
+
+  // Per-mode record, so the title screen can show what each mode has reached.
+  Game.prototype.loadProg = function () {
+    const fresh = {
+      solo: { best: 0, hi: 0, cleared: false },
+      duo: { best: 0, hi: 0, cleared: false }
+    };
+    try {
+      const raw = global.localStorage.getItem(PROG_KEY);
+      if (!raw) return fresh;
+      const v = JSON.parse(raw) || {};
+      ['solo', 'duo'].forEach(function (k) {
+        const p = v[k];
+        if (!p) return;
+        fresh[k].best = Math.min(TW.LEVELS.length, Math.max(0, parseInt(p.best, 10) || 0));
+        fresh[k].hi = Math.max(0, parseInt(p.hi, 10) || 0);
+        fresh[k].cleared = !!p.cleared;
+      });
+    } catch (e) {
+      return fresh;
+    }
+    return fresh;
+  };
+
+  Game.prototype.progKey = function () {
+    return this.mode === 'duo' ? 'duo' : 'solo';
+  };
+
+  Game.prototype.recordProg = function (stagesCleared, won) {
+    const p = this.prog[this.progKey()];
+    if (!p) return;
+    if (stagesCleared > p.best) p.best = Math.min(TW.LEVELS.length, stagesCleared);
+    if (won) p.cleared = true;
+    if (this.score > p.hi) p.hi = this.score;
+    try {
+      global.localStorage.setItem(PROG_KEY, JSON.stringify(this.prog));
+    } catch (e) {
+      /* private mode: keep the session record only */
     }
   };
 
@@ -105,7 +151,7 @@
     this.powerups = [];
     this.frozen = 0;
     this.shovelT = 0;
-    this.helpT = 2600;
+    this.helpT = this.mode === 'duo' ? 4200 : 2600;
     this.remaining = lv.total;
     this.spawnQueue = [];
     this.spawnTimer = 800;
@@ -131,6 +177,8 @@
   Game.prototype.start = function (mode) {
     this.mode = mode || 'solo';
     this.score = 0;
+    // A control that keeps focus would eat Space/Enter during the match.
+    if (global.document && global.document.activeElement) global.document.activeElement.blur();
     this.makePlayers();
     this.loadLevel(0);
     this.state = 'playing';
@@ -530,10 +578,12 @@
 
     const timeBonus = Math.max(0, 300 - Math.floor((this.time - this.levelStartT) / 1000) * 2);
     this.bonus = this.level.bonus + timeBonus;
+    const last = this.levelIndex >= TW.LEVELS.length - 1;
     this.score += this.bonus;
     this.saveHi();
+    this.recordProg(this.levelIndex + 1, last);
     this.audio('clear');
-    if (this.levelIndex >= TW.LEVELS.length - 1) {
+    if (last) {
       this.state = 'win';
       this.showEnd(true);
     } else {
@@ -557,6 +607,7 @@
     this.overReason = reasonZh || '全部坦克阵亡';
     this.overReasonEn = reasonEn || 'ALL TANKS DESTROYED';
     this.saveHi();
+    this.recordProg(this.levelIndex, false);
     this.audio('over');
     this.showEnd(false);
     this.onStateChange();
@@ -616,6 +667,8 @@
   /* --------------------------------------------------------- keys ----- */
 
   Game.prototype.onKey = function (code, e) {
+    // A focused button already activates itself with Space/Enter.
+    if (TW.Input.isControl(e && e.target) && (code === 'Enter' || code === 'Space')) return;
     if (code === 'KeyM') {
       TW.audio.unlock();
       TW.audio.setMuted(!TW.audio.muted);
@@ -631,8 +684,18 @@
       this.resume();
       return;
     }
-    if (this.state === 'menu' && (code === 'Enter' || code === 'Space')) {
-      this.start('solo');
+    if (this.state === 'menu') {
+      if (code === 'Digit1' || code === 'Numpad1') {
+        this.start('solo');
+      } else if (code === 'Digit2' || code === 'Numpad2') {
+        this.start('duo');
+      } else if (MENU_UP.indexOf(code) !== -1) {
+        this.moveMenu(-1);
+      } else if (MENU_DOWN.indexOf(code) !== -1) {
+        this.moveMenu(1);
+      } else if (code === 'Enter' || code === 'Space') {
+        this.start(MENU_MODES[this.menuIndex]);
+      }
       return;
     }
     if ((this.state === 'over' || this.state === 'win') && (code === 'Enter' || code === 'Space')) {
@@ -672,7 +735,8 @@
     if (d.level) d.level.textContent = this.levelIndex + 1 + ' / ' + TW.LEVELS.length;
     if (d.levelName) d.levelName.textContent = this.level ? this.level.name : '-';
     if (d.enemies) {
-      d.enemies.textContent = String(this.remaining + this.enemies.length).padStart(2, '0');
+      const left = this.remaining + this.enemies.length;
+      d.enemies.textContent = this.level ? String(left).padStart(2, '0') : '—';
     }
     if (d.lives) {
       d.lives.innerHTML = '';
@@ -715,34 +779,98 @@
 
   /* -------------------------------------------------------- overlays -- */
 
+  Game.prototype.progLine = function (mode) {
+    const p = this.prog && this.prog[mode];
+    if (!p) return '';
+    if (!p.best && !p.hi && !p.cleared) return '尚未开始';
+    let s = '已通关 ' + p.best + '/' + TW.LEVELS.length + ' · 最高 ' + String(p.hi).padStart(6, '0');
+    if (p.cleared) s += ' · 全通关 ✓';
+    return s;
+  };
+
   Game.prototype.showMenu = function () {
     const lvRows = TW.LEVELS.map(function (l, i) {
       return '<li><span class="lv-n">' + (i + 1) + '</span><b>' + l.name + '</b><em>' + l.subtitle + '</em></li>';
     }).join('');
+    const keys = function (list) {
+      return list.map(function (k) { return '<kbd>' + k + '</kbd>'; }).join('');
+    };
     this.setOverlay({
+      grid: true,
       title: 'TANK WAR',
-      sub: 'HTML5 坦克大战 · 复刻 Battle City 玩法',
+      sub: '选择下方模式开始 · HTML5 坦克大战 · Battle City 玩法',
       html:
-        '<div class="cols"><ul class="lv-list">' +
-        lvRows +
-        '</ul><div class="keys"><h4>操作</h4><p><b>WASD / 方向键</b> 移动</p><p><b>空格 / J</b> 开火</p>' +
-        '<p><b>P</b> 暂停 · <b>M</b> 静音</p><p>双人模式：P2 使用方向键 + 回车</p>' +
-        '<h4>目标</h4><p>守住基地鹰徽，消灭全部敌军坦克。</p></div></div>',
+        '<p class="tip">「单人」与「双人」是<b>两个并列的模式</b>，随时都能直接选，' +
+        '<b>不需要先通关另一个</b>；关卡 1 → 5 只在所选模式内部按顺序进行，不能跳关。' +
+        '也可以用 ' + keys(['↑', '↓']) + ' 移动高亮后按 ' + keys(['回车']) + '，或直接按 ' + keys(['1', '2']) + '。</p>' +
+        '<h4>目标</h4>' +
+        '<p>每关击毁全部敌军坦克，同时守住底部的 <b>基地鹰徽</b>；基地被毁或全员阵亡即结束。</p>' +
+        '<div class="cols">' +
+        '<div><h4>操作</h4>' +
+        '<table class="ctrl"><tr><th>单人</th><td>移动 ' + keys(['W', 'A', 'S', 'D']) + '／方向键<br>开火 ' + keys(['空格', 'J']) + '</td></tr>' +
+        '<tr><th>P1</th><td>移动 ' + keys(['W', 'A', 'S', 'D']) + '<br>开火 ' + keys(['空格', 'F']) + '</td></tr>' +
+        '<tr><th>P2</th><td>移动 ' + keys(['↑', '←', '↓', '→']) + '<br>开火 ' + keys(['回车', '右Shift', '小键盘0']) + '</td></tr>' +
+        '<tr><th>系统</th><td>' + keys(['P']) + '暂停 · ' + keys(['M']) + '静音 · ' + keys(['R']) + '重开</td></tr></table>' +
+        '<p class="tip">双人时若按回车没反应，多半是中文输入法占用了该键，切到英文即可；' +
+        'P2 也可以改用右 Shift 开火。每辆车同屏只能有 1 发自己的炮弹（LV4 是 2 发）。</p></div>' +
+        '<div><h4>地形</h4><ul class="mini">' +
+        '<li><i class="t brick"></i>砖墙：炮弹逐级击碎</li>' +
+        '<li><i class="t steel"></i>钢墙：需 LV3 以上火力</li>' +
+        '<li><i class="t water"></i>水域：挡坦克不挡炮弹</li>' +
+        '<li><i class="t grass"></i>草丛：遮挡坦克</li>' +
+        '<li><i class="t ice"></i>冰面：会打滑</li>' +
+        '<li><i class="t base"></i>鹰徽：被毁即失败</li>' +
+        '</ul><h4>关卡顺序</h4><ul class="lv-list">' + lvRows + '</ul></div>' +
+        '</div>',
       buttons: [
-        { label: '单人开始', act: () => this.start('solo') },
-        { label: '双人合作', act: () => this.start('duo') }
+        {
+          label: '单人模式',
+          hint: '1',
+          note: 'WASD／方向键 + 空格',
+          prog: this.progLine('solo'),
+          mode: 'solo',
+          act: () => this.start('solo')
+        },
+        {
+          label: '双人合作',
+          hint: '2',
+          note: 'P1 WASD · P2 方向键',
+          prog: this.progLine('duo'),
+          mode: 'duo',
+          act: () => this.start('duo')
+        }
       ]
     });
+    this.markMenuSelection();
+  };
+
+  Game.prototype.moveMenu = function (delta) {
+    const n = MENU_MODES.length;
+    const next = (((this.menuIndex + delta) % n) + n) % n;
+    if (next === this.menuIndex) return;
+    this.menuIndex = next;
+    this.audio('menu');
+    this.markMenuSelection();
+  };
+
+  Game.prototype.markMenuSelection = function () {
+    const d = this.dom;
+    if (!d || !d.actions || !d.actions.querySelectorAll) return;
+    const cur = MENU_MODES[this.menuIndex] || 'solo';
+    const list = d.actions.querySelectorAll('[data-mode]');
+    for (let i = 0; i < list.length; i++) {
+      list[i].classList.toggle('sel', list[i].getAttribute('data-mode') === cur);
+    }
   };
 
   Game.prototype.showPause = function () {
     this.setOverlay({
       title: 'PAUSED',
       sub: '游戏暂停',
-      html: '<p class="hint">按 P 或下方按钮继续</p>',
+      html: '<p class="hint">按 P 或点击按钮继续；暂停中敌军同样静止。</p>',
       buttons: [
-        { label: '继续游戏', act: () => this.resume() },
-        { label: '重新开始', act: () => this.restart() },
+        { label: '继续游戏', hint: 'P', act: () => this.resume() },
+        { label: '重新开始', hint: 'R', act: () => this.restart() },
         { label: '返回标题', act: () => this.toMenu() }
       ]
     });
@@ -760,11 +888,13 @@
         this.bonus +
         '</td></tr><tr><td>累计总分</td><td><b>' +
         this.score +
-        '</b></td></tr></table>' +
+        '</b></td></tr><tr><td>本模式进度</td><td>' +
+        this.progLine(this.progKey()) +
+        '</td></tr></table>' +
         '<p class="hint">下一关：' +
         (lv ? lv.name + ' · ' + lv.subtitle : '—') +
         '</p>',
-      buttons: [{ label: '进入下一关', act: () => this.nextLevel() }]
+      buttons: [{ label: '进入下一关', hint: '回车', act: () => this.nextLevel() }]
     });
   };
 
@@ -785,12 +915,14 @@
         (this.levelIndex + 1) +
         '</td></tr><tr><td>击毁坦克</td><td>' +
         kills +
+        '</td></tr><tr><td>本模式进度</td><td>' +
+        this.progLine(this.progKey()) +
         '</td></tr></table>' +
         (this.score >= this.hiScore && this.score > 0
           ? '<p class="newhigh">NEW HIGH SCORE!</p>'
           : ''),
       buttons: [
-        { label: '再来一局', act: () => this.restart() },
+        { label: '再来一局', hint: 'R', act: () => this.restart() },
         { label: '返回标题', act: () => this.toMenu() }
       ]
     });
@@ -803,11 +935,33 @@
     d.title.className = cfg.title === 'GAME OVER' ? 'title danger' : cfg.title === 'VICTORY' ? 'title good' : 'title';
     d.sub.textContent = cfg.sub || '';
     d.body.innerHTML = cfg.html || '';
+    d.actions.className = 'actions' + (cfg.grid ? ' grid' : '');
+    if (d.panel && d.panel.classList) d.panel.classList.toggle('menu', !!cfg.grid);
     d.actions.innerHTML = '';
     (cfg.buttons || []).forEach(function (b) {
       const el = document.createElement('button');
-      el.className = 'btn';
-      el.textContent = b.label;
+      el.className = 'btn' + (b.note ? ' mode-card' : '');
+      el.type = 'button';
+      el.appendChild(document.createTextNode(b.label));
+      if (b.hint) {
+        const k = document.createElement('span');
+        k.className = 'kbd';
+        k.textContent = b.hint;
+        el.appendChild(k);
+      }
+      if (b.note) {
+        const n = document.createElement('small');
+        n.className = 'note';
+        n.textContent = b.note;
+        el.appendChild(n);
+      }
+      if (b.prog) {
+        const pr = document.createElement('small');
+        pr.className = 'prog' + (b.prog.indexOf('✓') !== -1 ? ' passed' : '');
+        pr.textContent = b.prog;
+        el.appendChild(pr);
+      }
+      if (b.mode) el.setAttribute('data-mode', b.mode);
       el.addEventListener('click', function () {
         TW.audio.unlock();
         TW.audio.play('menu');

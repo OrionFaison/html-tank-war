@@ -144,10 +144,19 @@ h1 {
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
 .panel {
+  display: flex;
+  flex-direction: column;
   width: 100%;
-  max-width: 420px;
+  max-width: 460px;
+  max-height: 100%;
+  overflow: auto;
   text-align: center;
+  scrollbar-width: thin;
+  scrollbar-color: #33475b transparent;
 }
+/* the mode buttons must stay above the fold, so they precede the long body */
+.panel.menu .actions { order: 2; margin-top: 14px; }
+.panel.menu .body { order: 3; margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
 .title {
   margin: 0;
   font-size: 30px;
@@ -168,12 +177,53 @@ h1 {
   gap: 14px;
   text-align: left;
 }
+.body h4,
 .cols h4 {
-  margin: 0 0 6px;
+  margin: 12px 0 6px;
   font-size: 11px;
   letter-spacing: 2px;
   color: var(--accent);
 }
+.body h4:first-child { margin-top: 0; }
+
+/* key caps + control table on the cover panel */
+kbd {
+  display: inline-block;
+  min-width: 15px;
+  padding: 1px 5px;
+  margin: 0 1px;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: #1a2531;
+  border: 1px solid #33475b;
+  border-bottom-width: 2px;
+  border-radius: 3px;
+}
+.ctrl { width: 100%; border-collapse: collapse; font-size: 11px; }
+.ctrl th {
+  width: 40px;
+  padding: 3px 8px 3px 0;
+  text-align: left;
+  vertical-align: top;
+  font-weight: bold;
+  color: var(--accent2);
+  white-space: nowrap;
+}
+.ctrl td { padding: 3px 0; line-height: 2; text-align: left; color: #c7d1dc; }
+
+.mini { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 5px; }
+.mini li { display: flex; align-items: center; gap: 7px; font-size: 11px; color: #b9c5d1; }
+.t { width: 12px; height: 12px; border-radius: 2px; flex: 0 0 auto; }
+.t.brick { background: repeating-linear-gradient(0deg, #8b5a3c 0 4px, #5e3a26 4px 6px); }
+.t.steel { background: linear-gradient(135deg, #b6c0ca, #5c6672); }
+.t.water { background: repeating-linear-gradient(45deg, #1b4965 0 4px, #5fa8d3 4px 7px); }
+.t.grass { background: repeating-linear-gradient(45deg, #2b8a3e 0 3px, #57c95b 3px 6px); }
+.t.ice { background: linear-gradient(180deg, #d0ebff, #74a9d8); }
+.t.base { background: #d9a441; }
+
+.tip { margin: 9px 0 0; font-size: 10px; line-height: 1.65; color: var(--dim); text-align: left; }
 
 .lv-list { list-style: none; margin: 0; padding: 0; }
 .lv-list li {
@@ -230,6 +280,45 @@ h1 {
 }
 .btn:hover { filter: brightness(1.08); }
 .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #b8912a; }
+.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.btn .kbd {
+  margin-left: 8px;
+  padding: 0 5px;
+  font-size: 10px;
+  color: #0b0f14;
+  background: rgba(11, 15, 20, .28);
+  border-radius: 3px;
+}
+/* the mode the keyboard shortcuts will start */
+.btn.sel { box-shadow: 0 4px 0 #b8912a, 0 0 0 2px var(--accent2), 0 0 16px rgba(99, 230, 190, .35); }
+.btn.sel::before { content: "\25B8 "; }
+
+/* title screen mode picker: two side-by-side cards, not a stage list */
+.actions.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 12px 14px;
+  text-align: left;
+  font-size: 14px;
+  letter-spacing: 1px;
+}
+.mode-card .kbd {
+  margin-left: 0;
+  color: #0b0f14;
+  background: rgba(11, 15, 20, .22);
+  border: 1px solid rgba(11, 15, 20, .35);
+  border-bottom-width: 1px;
+}
+.mode-card .note { font-size: 10px; letter-spacing: 0; opacity: .8; }
+.mode-card .prog { font-size: 10px; letter-spacing: 0; color: #35506a; opacity: .95; }
+.mode-card .prog.passed { color: #14532d; font-weight: bold; }
 
 /* ----------------------------------------------------------------- hud */
 .hud { display: grid; gap: 12px; }

@@ -534,7 +534,13 @@
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 13px "Courier New", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('SPACE / J 开火   ·   P 暂停', C.W / 2, C.H - 16);
+      ctx.fillText(
+        g.mode === 'duo'
+          ? 'P1 WASD+空格    P2 方向键+回车/右Shift    P 暂停'
+          : 'SPACE / J 开火   ·   P 暂停',
+        C.W / 2,
+        C.H - 16
+      );
       ctx.globalAlpha = 1;
     }
   };

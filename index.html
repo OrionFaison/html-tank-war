@@ -22,7 +22,7 @@
     <div class="top-actions">
       <button id="btn-mute" class="chip" type="button">♪ 音效开</button>
       <button id="btn-pause" class="chip" type="button">暂停 (P)</button>
-      <a class="chip" id="btn-gh" href="https://github.com/" target="_blank" rel="noopener">GitHub</a>
+      <a class="chip" id="btn-gh" href="https://github.com/OrionFaison/html-tank-war" target="_blank" rel="noopener">GitHub</a>
     </div>
   </header>
 
@@ -31,7 +31,7 @@
       <canvas id="game" width="520" height="520" aria-label="坦克大战游戏画面"></canvas>
 
       <div class="overlay hidden" id="overlay" aria-hidden="true">
-        <div class="panel">
+        <div class="panel" id="ov-panel">
           <h2 class="title" id="ov-title">TANK WAR</h2>
           <p class="sub" id="ov-sub"></p>
           <div class="body" id="ov-body"></div>
@@ -85,13 +85,18 @@
       <div class="card">
         <h3>CONTROLS</h3>
         <dl class="keys">
-          <div><dt>P1</dt><dd>WASD 移动 · 空格开火</dd></div>
-          <div><dt>P2</dt><dd>方向键移动 · 回车开火</dd></div>
+          <div><dt>单人</dt><dd>WASD／方向键 移动 · 空格 或 J 开火</dd></div>
+          <div><dt>P1</dt><dd>WASD 移动 · 空格 或 F 开火</dd></div>
+          <div><dt>P2</dt><dd>方向键 移动 · 回车／右Shift／小键盘 0 开火</dd></div>
           <div><dt>系统</dt><dd>P 暂停 · M 静音 · R 重开</dd></div>
+          <div><dt>模式</dt><dd>标题界面点模式卡片，或用 ↑↓ 选中后按回车；也可直接按 1／2。单人、双人并列，不需要先通关其中一个。</dd></div>
         </dl>
         <p class="terr">
           <b>地形</b>：砖墙可逐级击碎，钢墙需 LV3 炮弹，水域挡坦克不挡炮弹，
           草丛遮挡视野，冰面会打滑。红色闪烁的敌军坦克被击毁后会掉落道具。
+        </p>
+        <p class="terr">
+          <b>双人</b>：若 P2 按回车无反应，请切到英文输入法，或改用右 Shift 开火。
         </p>
       </div>
     </aside>
