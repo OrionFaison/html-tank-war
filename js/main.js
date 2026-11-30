@@ -2,7 +2,6 @@
 (function (global) {
   'use strict';
   const TW = global.TW;
-  const C = TW.C;
   const doc = global.document;
 
   function $(id) {
@@ -47,7 +46,7 @@
             : game.state === 'paused'
             ? '已暂停'
             : game.state === 'menu'
-            ? '选择模式开始游戏'
+            ? '选择模式与关卡后开始'
             : game.state === 'clear'
             ? '关卡完成，准备进入下一关'
             : game.state === 'win'
@@ -144,29 +143,6 @@
   }
 
   /* --------------------------------------------------------- boot ----- */
-
-  (function fillEnemyLegend() {
-    const ul = $('hud-enemies-legend');
-    if (!ul) return;
-    Object.keys(C.ENEMY_KINDS).forEach(function (k) {
-      const e = C.ENEMY_KINDS[k];
-      const li = doc.createElement('li');
-      const sw = doc.createElement('i');
-      sw.className = 'dot';
-      sw.style.background = e.tint;
-      li.appendChild(sw);
-      li.appendChild(doc.createTextNode(k.toUpperCase() + ' · ' + e.label + ' · ' + e.hp + 'HP'));
-      ul.appendChild(li);
-    });
-    const li = doc.createElement('li');
-    const sw = doc.createElement('i');
-    sw.className = 'dot';
-    sw.style.background = 'transparent';
-    sw.style.boxShadow = 'inset 0 0 0 2px #ff6b6b';
-    li.appendChild(sw);
-    li.appendChild(doc.createTextNode('红框闪烁的敌军掉落道具'));
-    ul.appendChild(li);
-  })();
 
   game.onKey = (function (original) {
     return function (code, e) {

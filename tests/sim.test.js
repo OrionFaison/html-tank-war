@@ -469,44 +469,75 @@ console.log('\n[11] level maps are well formed and connected');
   });
 }
 
-console.log('\n[12] title screen mode selection');
+console.log('\n[12] title screen mode + stage picker');
 {
   const game = new TW.Game({ canvas: {}, dom: {} });
   ['showMenu', 'showClear', 'showEnd', 'showPause', 'hideOverlay', 'syncHud', 'syncHudSoft'].forEach((m) => {
     game[m] = () => {};
   });
   let started = null;
-  game.start = (m) => {
-    started = m;
+  game.start = (m, s) => {
+    started = [m, s];
   };
   game.state = 'menu';
   const key = (code, tagName) => game.onKey(code, { code, target: { tagName: tagName || 'BODY' } });
 
   key('Enter');
-  ok('Enter starts the highlighted mode', started === 'solo');
+  ok('Enter starts the highlighted mode on the campaign', started && started[0] === 'solo' && started[1] === -1, JSON.stringify(started));
   started = null;
   key('ArrowDown');
   ok('arrow moves the mode selection', game.menuIndex === 1);
   key('Enter');
-  ok('Enter then starts duo', started === 'duo');
+  ok('Enter then starts duo', started[0] === 'duo');
   started = null;
   key('ArrowUp');
   key('Space');
-  ok('Space confirms the selection', started === 'solo');
+  ok('Space confirms the selection', started[0] === 'solo');
+  ok('modes and stages share one screen', game.menuStage === -1 && game.stageChoices()[0] === -1);
   started = null;
-  key('Digit2');
-  ok('pressing 2 starts duo directly', started === 'duo');
+
+  key('Digit3');
+  ok('digit 3 picks stage 3', game.menuStage === 2, 'stage=' + game.menuStage);
+  key('Enter');
+  ok('Enter carries the picked stage', started[0] === 'solo' && started[1] === 2, JSON.stringify(started));
   started = null;
-  key('Digit1');
-  ok('pressing 1 starts solo directly', started === 'solo');
+  key('KeyA');
+  ok('left steps back one stage', game.menuStage === 1, 'stage=' + game.menuStage);
+  key('Digit0');
+  ok('0 selects the back-to-back run', game.menuStage === -1);
+  key('ArrowLeft');
+  ok('the stage row wraps', game.menuStage === TW.LEVELS.length - 1, 'stage=' + game.menuStage);
+  key('ArrowRight');
+  ok('and wraps back', game.menuStage === -1);
+  ok('stage names reach the summary', game.menuSummary().indexOf('闯关') !== -1);
   started = null;
+
   key('Enter', 'BUTTON');
   ok('Enter on a focused button stays with the browser', started === null && game.menuIndex === 0);
   key('ArrowUp');
   ok('mode selection wraps around', game.menuIndex === 1);
+  key('KeyS');
+  ok('S also steps the mode selection', game.menuIndex === 0);
 }
 
-console.log('\n[13] per-mode progress shown on the title screen');
+console.log('\n[13] picking a stage really starts there');
+{
+  const game = mk('solo');
+  game.score = 500;
+  game.start('solo', 2);
+  ok('start(stage) loads that stage', game.levelIndex === 2 && game.state === 'playing', 'lv=' + game.levelIndex);
+  ok('a fresh run starts at zero', game.score === 0);
+  ok('the picked stage is remembered', game.startStage === 2);
+  game.score = 900;
+  game.restart();
+  ok('restart returns to the picked stage', game.levelIndex === 2 && game.score === 0, 'lv=' + game.levelIndex);
+  game.start('solo', -1);
+  ok('the campaign option begins at stage 1', game.levelIndex === 0 && game.startStage === 0);
+  game.start('duo', 1);
+  ok('switching mode rebuilds the players', game.mode === 'duo' && game.players.length === 2 && game.levelIndex === 1);
+}
+
+console.log('\n[14] per-mode, per-stage progress');
 {
   g.localStorage._d = {};
   const a = mk('solo');
@@ -514,12 +545,23 @@ console.log('\n[13] per-mode progress shown on the title screen');
   a.remaining = 0;
   a.field.baseAlive = true;
   a.checkLevelEnd();
-  ok('clearing stage 1 records it', a.prog.solo.best === 1, JSON.stringify(a.prog.solo));
+  ok('clearing stage 1 records that stage', a.stageDone('solo', 0) === true && a.prog.solo.stages.length === 1, JSON.stringify(a.prog.solo));
   ok('progress survives as a stored record', !!g.localStorage._d['tankwar.progress.v1']);
 
   const b = mk('duo');
-  ok('duo keeps its own separate record', b.prog.duo.best === 0 && b.prog.solo.best === 1);
+  ok('duo keeps its own separate record', b.prog.duo.stages.length === 0 && b.prog.solo.stages.length === 1);
   ok('untouched mode reads as not started', b.progLine('duo') === '尚未开始', b.progLine('duo'));
+
+  // jumping straight to stage 4 must not mark stages 1-3 as beaten
+  const jump = mk('solo');
+  jump.levelIndex = 3;
+  jump.enemies.length = 0;
+  jump.remaining = 0;
+  jump.field.baseAlive = true;
+  jump.state = 'playing';
+  jump.checkLevelEnd();
+  ok('a skipped stage stays unmarked', jump.stageDone('solo', 3) && !jump.stageDone('solo', 1) && !jump.stageDone('solo', 2), JSON.stringify(jump.prog.solo.stages));
+  ok('the badge counts distinct stages', jump.progLine('solo').indexOf('2/5') !== -1, jump.progLine('solo'));
 
   const c = mk('duo');
   for (let i = 0; i < TW.LEVELS.length; i++) {
@@ -530,10 +572,15 @@ console.log('\n[13] per-mode progress shown on the title screen');
     c.state = 'playing';
     c.checkLevelEnd();
   }
-  ok('finishing every stage flags the mode', c.prog.duo.cleared === true && c.prog.duo.best === TW.LEVELS.length);
+  ok('finishing every stage flags the mode', c.allDone('duo') === true && c.prog.duo.stages.length === TW.LEVELS.length);
   const badge = new TW.Game({ canvas: {}, dom: {} }).progLine('duo');
   ok('the passed badge is readable', badge.indexOf('全通关 ✓') !== -1 && badge.indexOf('5/5') !== -1, badge);
-  ok('the other mode stays unmarked', new TW.Game({ canvas: {}, dom: {} }).progLine('solo').indexOf('1/5') !== -1);
+  ok('the other mode stays unmarked', new TW.Game({ canvas: {}, dom: {} }).progLine('solo').indexOf('2/5') !== -1);
+
+  g.localStorage._d['tankwar.progress.v1'] = JSON.stringify({ solo: { best: 3, hi: 1234 } });
+  const legacy = new TW.Game({ canvas: {}, dom: {} });
+  ok('an old streak record expands to stages', legacy.prog.solo.stages.join(',') === '0,1,2', JSON.stringify(legacy.prog.solo));
+  ok('and keeps its high score', legacy.prog.solo.hi === 1234);
 }
 
 console.log('\n' + (fail ? 'FAILED ' + fail + ' of ' + (pass + fail) : 'ALL ' + pass + ' TESTS PASSED'));

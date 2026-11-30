@@ -11,8 +11,19 @@
   const HS_KEY = 'tankwar.hiscore.v1';
   const PROG_KEY = 'tankwar.progress.v1';
   const MENU_MODES = ['solo', 'duo'];
-  const MENU_UP = ['KeyW', 'ArrowUp', 'KeyA', 'ArrowLeft'];
-  const MENU_DOWN = ['KeyS', 'ArrowDown', 'KeyD', 'ArrowRight'];
+  const CAMPAIGN = -1; // play 1 -> 5 back to back
+  const MENU_MODE_UP = ['KeyW', 'ArrowUp'];
+  const MENU_MODE_DOWN = ['KeyS', 'ArrowDown'];
+  const MENU_STAGE_PREV = ['KeyA', 'ArrowLeft'];
+  const MENU_STAGE_NEXT = ['KeyD', 'ArrowRight'];
+  const MENU_STAGE_KEYS = (function () {
+    const m = {};
+    for (let i = 1; i <= TW.LEVELS.length; i++) {
+      m['Digit' + i] = i - 1;
+      m['Numpad' + i] = i - 1;
+    }
+    return m;
+  })();
 
   function Game(opts) {
     this.canvas = opts.canvas;
@@ -24,6 +35,8 @@
     this.state = 'menu';
     this.mode = 'solo';
     this.menuIndex = 0;
+    this.menuStage = CAMPAIGN;
+    this.startStage = 0;
     this.levelIndex = 0;
     this.players = [];
     this.enemies = [];
@@ -72,12 +85,10 @@
     }
   };
 
-  // Per-mode record, so the title screen can show what each mode has reached.
+  // Which stages each mode has finished, so the title screen can mark them and
+  // let either mode start from any of them.
   Game.prototype.loadProg = function () {
-    const fresh = {
-      solo: { best: 0, hi: 0, cleared: false },
-      duo: { best: 0, hi: 0, cleared: false }
-    };
+    const fresh = { solo: { stages: [], hi: 0 }, duo: { stages: [], hi: 0 } };
     try {
       const raw = global.localStorage.getItem(PROG_KEY);
       if (!raw) return fresh;
@@ -85,9 +96,18 @@
       ['solo', 'duo'].forEach(function (k) {
         const p = v[k];
         if (!p) return;
-        fresh[k].best = Math.min(TW.LEVELS.length, Math.max(0, parseInt(p.best, 10) || 0));
         fresh[k].hi = Math.max(0, parseInt(p.hi, 10) || 0);
-        fresh[k].cleared = !!p.cleared;
+        // older records only stored how many stages were cleared in a row
+        const done = Array.isArray(p.stages) ? p.stages.slice() : [];
+        for (let i = 0; i < (parseInt(p.best, 10) || 0); i++) done.push(i);
+        fresh[k].stages = done
+          .map(function (n) { return parseInt(n, 10) || 0; })
+          .filter(function (n, i, all) {
+            return n >= 0 && n < TW.LEVELS.length && all.indexOf(n) === i;
+          })
+          .sort(function (a, b) {
+            return a - b;
+          });
       });
     } catch (e) {
       return fresh;
@@ -99,11 +119,25 @@
     return this.mode === 'duo' ? 'duo' : 'solo';
   };
 
-  Game.prototype.recordProg = function (stagesCleared, won) {
+  Game.prototype.stageDone = function (mode, index) {
+    const p = this.prog && this.prog[mode];
+    return !!(p && p.stages.indexOf(index) !== -1);
+  };
+
+  Game.prototype.allDone = function (mode) {
+    const p = this.prog && this.prog[mode];
+    return !!(p && p.stages.length >= TW.LEVELS.length);
+  };
+
+  Game.prototype.recordProg = function (clearedIndex) {
     const p = this.prog[this.progKey()];
     if (!p) return;
-    if (stagesCleared > p.best) p.best = Math.min(TW.LEVELS.length, stagesCleared);
-    if (won) p.cleared = true;
+    if (clearedIndex >= 0 && p.stages.indexOf(clearedIndex) === -1) {
+      p.stages.push(clearedIndex);
+      p.stages.sort(function (a, b) {
+        return a - b;
+      });
+    }
     if (this.score > p.hi) p.hi = this.score;
     try {
       global.localStorage.setItem(PROG_KEY, JSON.stringify(this.prog));
@@ -174,13 +208,14 @@
     }).concat(this.enemies);
   };
 
-  Game.prototype.start = function (mode) {
-    this.mode = mode || 'solo';
+  Game.prototype.start = function (mode, stage) {
+    this.mode = mode || this.mode || 'solo';
+    this.startStage = stage === CAMPAIGN || stage === undefined || stage === null ? 0 : stage;
     this.score = 0;
     // A control that keeps focus would eat Space/Enter during the match.
     if (global.document && global.document.activeElement) global.document.activeElement.blur();
     this.makePlayers();
-    this.loadLevel(0);
+    this.loadLevel(this.startStage);
     this.state = 'playing';
     TW.audio.unlock();
     this.audio('start');
@@ -190,7 +225,7 @@
   };
 
   Game.prototype.restart = function () {
-    this.start(this.mode);
+    this.start(this.mode, this.startStage);
   };
 
   Game.prototype.toMenu = function () {
@@ -581,7 +616,7 @@
     const last = this.levelIndex >= TW.LEVELS.length - 1;
     this.score += this.bonus;
     this.saveHi();
-    this.recordProg(this.levelIndex + 1, last);
+    this.recordProg(this.levelIndex);
     this.audio('clear');
     if (last) {
       this.state = 'win';
@@ -607,7 +642,7 @@
     this.overReason = reasonZh || '全部坦克阵亡';
     this.overReasonEn = reasonEn || 'ALL TANKS DESTROYED';
     this.saveHi();
-    this.recordProg(this.levelIndex, false);
+    this.recordProg(-1);
     this.audio('over');
     this.showEnd(false);
     this.onStateChange();
@@ -685,16 +720,20 @@
       return;
     }
     if (this.state === 'menu') {
-      if (code === 'Digit1' || code === 'Numpad1') {
-        this.start('solo');
-      } else if (code === 'Digit2' || code === 'Numpad2') {
-        this.start('duo');
-      } else if (MENU_UP.indexOf(code) !== -1) {
-        this.moveMenu(-1);
-      } else if (MENU_DOWN.indexOf(code) !== -1) {
-        this.moveMenu(1);
+      if (MENU_MODE_UP.indexOf(code) !== -1) {
+        this.moveMenuMode(-1);
+      } else if (MENU_MODE_DOWN.indexOf(code) !== -1) {
+        this.moveMenuMode(1);
+      } else if (MENU_STAGE_PREV.indexOf(code) !== -1) {
+        this.moveMenuStage(-1);
+      } else if (MENU_STAGE_NEXT.indexOf(code) !== -1) {
+        this.moveMenuStage(1);
+      } else if (code === 'Digit0' || code === 'Numpad0') {
+        this.pickStage(CAMPAIGN);
+      } else if (MENU_STAGE_KEYS[code] !== undefined) {
+        this.pickStage(MENU_STAGE_KEYS[code]);
       } else if (code === 'Enter' || code === 'Space') {
-        this.start(MENU_MODES[this.menuIndex]);
+        this.start(MENU_MODES[this.menuIndex], this.menuStage);
       }
       return;
     }
@@ -782,31 +821,76 @@
   Game.prototype.progLine = function (mode) {
     const p = this.prog && this.prog[mode];
     if (!p) return '';
-    if (!p.best && !p.hi && !p.cleared) return '尚未开始';
-    let s = '已通关 ' + p.best + '/' + TW.LEVELS.length + ' · 最高 ' + String(p.hi).padStart(6, '0');
-    if (p.cleared) s += ' · 全通关 ✓';
+    if (!p.stages.length && !p.hi) return '尚未开始';
+    let s = '已通关 ' + p.stages.length + '/' + TW.LEVELS.length + ' · 最高 ' + String(p.hi).padStart(6, '0');
+    if (this.allDone(mode)) s += ' · 全通关 ✓';
     return s;
   };
 
+  Game.prototype.stageChoices = function () {
+    const list = [CAMPAIGN];
+    for (let i = 0; i < TW.LEVELS.length; i++) list.push(i);
+    return list;
+  };
+
+  Game.prototype.menuSummary = function () {
+    const mode = MENU_MODES[this.menuIndex] === 'duo' ? '双人合作' : '单人模式';
+    const stage =
+      this.menuStage === CAMPAIGN
+        ? '闯关 1→' + TW.LEVELS.length
+        : '第 ' + (this.menuStage + 1) + ' 关 ' + TW.LEVELS[this.menuStage].name;
+    return mode + ' · ' + stage;
+  };
+
   Game.prototype.showMenu = function () {
-    const lvRows = TW.LEVELS.map(function (l, i) {
-      return '<li><span class="lv-n">' + (i + 1) + '</span><b>' + l.name + '</b><em>' + l.subtitle + '</em></li>';
-    }).join('');
+    const self = this;
     const keys = function (list) {
       return list.map(function (k) { return '<kbd>' + k + '</kbd>'; }).join('');
     };
+    const modeCard = function (mode, title, note) {
+      return (
+        '<button type="button" class="pick mode-card" data-mode="' + mode + '">' +
+        '<span class="head">' + title + '</span>' +
+        '<span class="note">' + note + '</span>' +
+        '<span class="prog">' + self.progLine(mode) + '</span>' +
+        '</button>'
+      );
+    };
+    const stageChip = function (i) {
+      if (i === CAMPAIGN) {
+        return '<button type="button" class="pick lv" data-stage="-1" title="从第 1 关开始连打">' +
+          '<span>闯关 1→' + TW.LEVELS.length + '</span></button>';
+      }
+      const lv = TW.LEVELS[i];
+      return '<button type="button" class="pick lv" data-stage="' + i + '" title="' + lv.name + ' · ' + lv.subtitle + '">' +
+        '<span>' + (i + 1) + '</span><span class="tick">✓</span></button>';
+    };
+    const enemyRows = Object.keys(C.ENEMY_KINDS).map(function (k) {
+      const e = C.ENEMY_KINDS[k];
+      return '<li><i class="dot" style="background:' + e.tint + '"></i>' + k.toUpperCase() +
+        ' · ' + e.label + ' · ' + e.hp + 'HP</li>';
+    }).join('');
+
     this.setOverlay({
-      grid: true,
       title: 'TANK WAR',
-      sub: '选择下方模式开始 · HTML5 坦克大战 · Battle City 玩法',
+      sub: '先选模式和关卡，再按回车开始 · HTML5 坦克大战',
       html:
-        '<p class="tip">「单人」与「双人」是<b>两个并列的模式</b>，随时都能直接选，' +
-        '<b>不需要先通关另一个</b>；关卡 1 → 5 只在所选模式内部按顺序进行，不能跳关。' +
-        '也可以用 ' + keys(['↑', '↓']) + ' 移动高亮后按 ' + keys(['回车']) + '，或直接按 ' + keys(['1', '2']) + '。</p>' +
-        '<h4>目标</h4>' +
-        '<p>每关击毁全部敌军坦克，同时守住底部的 <b>基地鹰徽</b>；基地被毁或全员阵亡即结束。</p>' +
+        '<div class="picker">' +
+        '<span class="label">① 选择模式（' + keys(['↑', '↓']) + '／' + keys(['W', 'S']) + ' 或点击）</span>' +
+        '<div class="modes">' +
+        modeCard('solo', '单人模式', 'WASD／方向键 + 空格') +
+        modeCard('duo', '双人合作', 'P1 WASD · P2 方向键') +
+        '</div>' +
+        '<span class="label">② 选择关卡（' + keys(['←', '→']) + '／' + keys(['A', 'D']) + ' 逐步移动或点击；' +
+        '直接按 ' + keys(['1']) + '~' + keys(['5']) + ' 选定，' + keys(['0']) + ' = 闯关）</span>' +
+        '<div class="stages">' + this.stageChoices().map(stageChip).join('') + '</div>' +
+        '<button type="button" class="btn start" id="btn-start">开始游戏</button>' +
+        '<p class="hint">打勾的关卡是该模式已经通关过的；两个模式进度各记各的，' +
+        '任选关卡开局都会从那一关继续往后打。单人、双人并列，不需要先通关另一个。</p>' +
+        '</div>' +
         '<div class="cols">' +
-        '<div><h4>操作</h4>' +
+        '<div><h4>目标</h4><p>每关击毁全部敌军坦克，同时守住底部的 <b>基地鹰徽</b>；' +
+        '基地被毁或全员阵亡即结束。</p><h4>操作</h4>' +
         '<table class="ctrl"><tr><th>单人</th><td>移动 ' + keys(['W', 'A', 'S', 'D']) + '／方向键<br>开火 ' + keys(['空格', 'J']) + '</td></tr>' +
         '<tr><th>P1</th><td>移动 ' + keys(['W', 'A', 'S', 'D']) + '<br>开火 ' + keys(['空格', 'F']) + '</td></tr>' +
         '<tr><th>P2</th><td>移动 ' + keys(['↑', '←', '↓', '→']) + '<br>开火 ' + keys(['回车', '右Shift', '小键盘0']) + '</td></tr>' +
@@ -820,47 +904,97 @@
         '<li><i class="t grass"></i>草丛：遮挡坦克</li>' +
         '<li><i class="t ice"></i>冰面：会打滑</li>' +
         '<li><i class="t base"></i>鹰徽：被毁即失败</li>' +
-        '</ul><h4>关卡顺序</h4><ul class="lv-list">' + lvRows + '</ul></div>' +
+        '</ul><h4>敌军</h4><ul class="legend">' + enemyRows +
+        '<li><i class="dot" style="background:transparent;box-shadow:inset 0 0 0 2px #ff6b6b"></i>红框闪烁的敌军掉落道具</li></ul>' +
+        '<h4>道具</h4><ul class="legend">' +
+        '<li><i class="dot star"></i>star 火力升级（最高 LV4 双发）</li>' +
+        '<li><i class="dot shield"></i>shield 8 秒无敌</li>' +
+        '<li><i class="dot grenade"></i>grenade 清空全场敌军</li>' +
+        '<li><i class="dot clock"></i>clock 冻结敌军 9 秒</li>' +
+        '<li><i class="dot life"></i>life 额外生命</li>' +
+        '<li><i class="dot shovel"></i>shovel 基地临时钢墙</li>' +
+        '</ul></div>' +
         '</div>',
-      buttons: [
-        {
-          label: '单人模式',
-          hint: '1',
-          note: 'WASD／方向键 + 空格',
-          prog: this.progLine('solo'),
-          mode: 'solo',
-          act: () => this.start('solo')
-        },
-        {
-          label: '双人合作',
-          hint: '2',
-          note: 'P1 WASD · P2 方向键',
-          prog: this.progLine('duo'),
-          mode: 'duo',
-          act: () => this.start('duo')
-        }
-      ]
+      buttons: []
     });
+    this.markMenuSelection();
+    this.wireMenuPicker();
+  };
+
+  Game.prototype.wireMenuPicker = function () {
+    const d = this.dom;
+    if (!d || !d.body || !d.body.querySelectorAll) return;
+    const self = this;
+    const pick = d.body.querySelectorAll('.pick');
+    for (let i = 0; i < pick.length; i++) {
+      (function (el) {
+        el.addEventListener('click', function () {
+          TW.audio.unlock();
+          TW.audio.play('menu');
+          const mode = el.getAttribute('data-mode');
+          if (mode !== null) self.pickMode(mode);
+          else self.pickStage(parseInt(el.getAttribute('data-stage'), 10));
+        });
+      })(pick[i]);
+    }
+    const start = d.body.querySelector ? d.body.querySelector('#btn-start') : null;
+    if (start) {
+      start.addEventListener('click', function () {
+        TW.audio.unlock();
+        TW.audio.play('menu');
+        self.start(MENU_MODES[self.menuIndex], self.menuStage);
+      });
+    }
+  };
+
+  Game.prototype.pickMode = function (mode) {
+    const at = MENU_MODES.indexOf(mode);
+    if (at === -1) return;
+    if (at === this.menuIndex) return;
+    this.menuIndex = at;
     this.markMenuSelection();
   };
 
-  Game.prototype.moveMenu = function (delta) {
-    const n = MENU_MODES.length;
-    const next = (((this.menuIndex + delta) % n) + n) % n;
-    if (next === this.menuIndex) return;
-    this.menuIndex = next;
-    this.audio('menu');
+  Game.prototype.pickStage = function (index) {
+    if (index === this.menuStage) return;
+    this.menuStage = index;
     this.markMenuSelection();
+  };
+
+  Game.prototype.moveMenuMode = function (delta) {
+    const n = MENU_MODES.length;
+    this.pickMode(MENU_MODES[(((this.menuIndex + delta) % n) + n) % n]);
+    this.audio('menu');
+  };
+
+  Game.prototype.moveMenuStage = function (delta) {
+    const list = this.stageChoices();
+    const at = (((list.indexOf(this.menuStage) + delta) % list.length) + list.length) % list.length;
+    this.pickStage(list[at]);
+    this.audio('menu');
   };
 
   Game.prototype.markMenuSelection = function () {
     const d = this.dom;
-    if (!d || !d.actions || !d.actions.querySelectorAll) return;
-    const cur = MENU_MODES[this.menuIndex] || 'solo';
-    const list = d.actions.querySelectorAll('[data-mode]');
+    const root = d && d.body && d.body.querySelectorAll ? d.body : null;
+    if (!root) return;
+    const mode = MENU_MODES[this.menuIndex] || 'solo';
+    const list = root.querySelectorAll('[data-mode],[data-stage]');
     for (let i = 0; i < list.length; i++) {
-      list[i].classList.toggle('sel', list[i].getAttribute('data-mode') === cur);
+      const el = list[i];
+      const isMode = el.getAttribute('data-mode') !== null;
+      const on = isMode
+        ? el.getAttribute('data-mode') === mode
+        : parseInt(el.getAttribute('data-stage'), 10) === this.menuStage;
+      el.classList.toggle('sel', on);
+      const tick = el.querySelector ? el.querySelector('.tick') : null;
+      if (tick) {
+        const idx = parseInt(el.getAttribute('data-stage'), 10);
+        tick.classList.toggle('on', idx >= 0 && this.stageDone(mode, idx));
+      }
     }
+    const start = root.querySelector ? root.querySelector('#btn-start') : null;
+    if (start) start.textContent = '开始游戏 · ' + this.menuSummary();
   };
 
   Game.prototype.showPause = function () {
@@ -935,12 +1069,13 @@
     d.title.className = cfg.title === 'GAME OVER' ? 'title danger' : cfg.title === 'VICTORY' ? 'title good' : 'title';
     d.sub.textContent = cfg.sub || '';
     d.body.innerHTML = cfg.html || '';
-    d.actions.className = 'actions' + (cfg.grid ? ' grid' : '');
-    if (d.panel && d.panel.classList) d.panel.classList.toggle('menu', !!cfg.grid);
+    // a new overlay must not inherit where the previous one was scrolled to
+    if (d.panel) d.panel.scrollTop = 0;
+    d.actions.className = 'actions';
     d.actions.innerHTML = '';
     (cfg.buttons || []).forEach(function (b) {
       const el = document.createElement('button');
-      el.className = 'btn' + (b.note ? ' mode-card' : '');
+      el.className = 'btn';
       el.type = 'button';
       el.appendChild(document.createTextNode(b.label));
       if (b.hint) {
@@ -949,19 +1084,6 @@
         k.textContent = b.hint;
         el.appendChild(k);
       }
-      if (b.note) {
-        const n = document.createElement('small');
-        n.className = 'note';
-        n.textContent = b.note;
-        el.appendChild(n);
-      }
-      if (b.prog) {
-        const pr = document.createElement('small');
-        pr.className = 'prog' + (b.prog.indexOf('✓') !== -1 ? ' passed' : '');
-        pr.textContent = b.prog;
-        el.appendChild(pr);
-      }
-      if (b.mode) el.setAttribute('data-mode', b.mode);
       el.addEventListener('click', function () {
         TW.audio.unlock();
         TW.audio.play('menu');
