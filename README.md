@@ -163,6 +163,12 @@ node tests/sim.test.js
 2. Branch 选择 `main`，目录选择 `/ (root)` → Save
 3. 约一分钟后访问 `https://<用户名>.github.io/<仓库名>/`
 
+> **推送后线上还是旧版？** Pages 给每个文件都发 `Cache-Control: max-age=600`，浏览器 10 分钟内
+> 不会重新拉取，于是会出现「新 HTML + 旧 JS」的混搭。`index.html` 里的样式与 10 个脚本共用一个
+> `?v=` 版本号，每次发布把它改成新的数字即可：URL 一变浏览器就必须重新请求，新版立刻覆盖旧版。
+> 已经打开过的页面按 `Ctrl` + `F5` 强刷一次（HTML 本身仍会被缓存 10 分钟）。
+> `file://` 双击打开不受影响，查询串会被浏览器忽略。
+
 ## 技术要点
 
 - **固定步长循环**：`requestAnimationFrame` 只做累加器，逻辑固定 60Hz 步进，
